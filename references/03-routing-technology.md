@@ -1,5 +1,7 @@
 # 路由技术全解
 
+> 【何时加载】由 SKILL.md 条件加载指令指示读取。触发场景：静态路由/OSPF/BGP/IS-IS/路由策略等路由类配置，协议选型决策，以及邻居建立失败、路由不收敛等三层排障。
+
 ## 一、静态路由与默认路由
 
 参考来源：华为/H3C/思科官方配置手册
@@ -34,19 +36,21 @@ ip route 0.0.0.0 0.0.0.0 192.168.1.2
 
 ### 浮动静态路由（备份路由）
 
-通过调整优先级实现主备切换：
+通过调整优先级实现主备切换。注意两大厂商口径不同：
 
-华为/H3C：
+华为/H3C（preference，值越小越优先，静态默认 60）：
 ```
 ip route-static 0.0.0.0 0.0.0.0 192.168.1.2 preference 60
 ip route-static 0.0.0.0 0.0.0.0 192.168.1.6 preference 100
 ```
 
-思科：
+思科（Administrative Distance，值越小越优先，静态默认 1；末位数字即 AD）：
 ```
 ip route 0.0.0.0 0.0.0.0 192.168.1.2
 ip route 0.0.0.0 0.0.0.0 192.168.1.6 10
 ```
+
+> 口径辨析：preference 与 AD 都是"数值越小越优先"，但两者体系与默认值完全不同（华为默认 60 vs 思科默认 1），配置与文档中不可混用、不可换算。
 
 ## 二、RIP路由协议
 
@@ -176,16 +180,29 @@ router ospf 1
 | IBGP | 同一AS内的BGP邻居 | AS内部路由传递 |
 | EBGP | 不同AS间的BGP邻居 | 跨AS路由交换 |
 
-### BGP选路原则（13步，前8步高频考点）
+### BGP选路原则（三厂商并列）
 
-1. 优选Weight值最高的路由（思科特有）
-2. 优选Local Preference值最高的路由
-3. 优选本地始发的路由
-4. 优选AS Path最短的路由
-5. 优选Origin属性最优的路由（IGP>EGP>Incomplete）
-6. 优选MED值最小的路由
-7. 优选EBGP路由优于IBGP路由
-8. 优选到下一跳IGP度量值最小的路由
+> 重要：选路结果只决定"本地最优与向外通告"的行为，**不等于实际转发路径**（转发由 FIB 与 IGP 收敛决定）。不要把选路属性当成转发工具。
+
+各厂商比较顺序不同，通用可比的比较自 Local-Preference 起：
+
+| 顺序 | 思科 IOS | 华为 VRP | H3C Comware |
+|------|---------|---------|-------------|
+| 1 | Weight（本地有效） | Preferred-Value（本地有效） | Preferred-Value（本地有效） |
+| 2 | Local-Preference | Local-Preference | Local-Preference |
+| 3 | 本地始发（network/aggregate） | 本地始发 | 本地始发 |
+| 4 | AS-Path 最短 | AS-Path 最短 | AS-Path 最短 |
+| 5 | Origin：IGP>EGP>Incomplete | Origin：IGP>EGP>Incomplete | Origin：IGP>EGP>Incomplete |
+| 6 | MED 最小 | MED 最小 | MED 最小 |
+| 7 | EBGP 优于 IBGP | EBGP 优于 IBGP | EBGP 优于 IBGP |
+| 8 | 到下一跳 IGP 度量最小 | 到下一跳 IGP 度量最小 | 到下一跳 IGP 度量最小 |
+
+后续比较项（Router ID/邻居地址等）各厂商顺序仍有差异，用到时查对应厂商手册。
+
+厂商默认差异（易踩坑）：
+- MED 只在同一相邻 AS 的路径间比较；deterministic-MED（跨邻居排序）各厂商默认开关不同
+- 缺失 MED 的取值（视为 0 还是最大）各厂商默认不同，多邻居场景结果可能不一致
+- Weight/Preferred-Value 只在本机生效，不会传递给任何邻居
 
 ### 华为/H3C BGP配置
 
@@ -198,6 +215,8 @@ bgp 65001
   peer 10.1.1.2 enable
   network 192.168.1.0 255.255.255.0
 ```
+
+> 版本差异（IPv4 单播地址族必须性）：VRP V5 的 BGP 视图默认处于 IPv4 单播地址族，可直接配置 network/peer 命令；VRP V8 需显式进入 `ipv4-family unicast` 视图后再配置（以设备实际版本为准）。Comware V7 同样需进入 `address-family ipv4 unicast` 并执行 `peer x enable`。
 
 ### 思科BGP配置
 
@@ -263,12 +282,238 @@ route-map RP_DENY_10 permit 20
 ## 七、协议选型决策树
 
 ```
-需要动态路由？
-├── 否 → 静态路由（小型网络/固定拓扑）
-└── 是 → 网络规模？
-    ├── 小型（<15跳）→ RIP v2
-    ├── 中大型 → 单一AS？
-    │   ├── 是 → OSPF（企业网首选）
-    │   │       或 IS-IS（ISP骨干网）
-    └── 否 → BGP（跨AS/运营商互联）
+拓扑固定、单出口、无冗余需求？
+├─ 是 → 静态路由（备份需求加浮动静态路由）
+└─ 否 → 需要跨 AS / 与外部域交换路由？
+    ├─ 是 → BGP（配合路由策略控制收发）
+    └─ 否 → 单一 AS 内部，按规模与需求选：
+        ├─ 中大型企业网、需要区域划分/路由汇总 → OSPF（企业首选）
+        ├─ 大型骨干、需要 TE/多拓扑扩展 → IS-IS（ISP 场景常见）
+        └─ 多出口选路/策略精细控制 → 上两者任一 + 路由策略
 ```
+
+选型考量维度（不止看规模）：
+
+| 维度 | 说明 |
+|------|------|
+| LSDB 大小与收敛速度 | OSPF/IS-IS 均为链路状态协议；超大 LSDB 需区域/层次化设计 |
+| 区域与汇总需求 | OSPF 分 Area；IS-IS 分 Level-1/Level-2，均可做路由汇总 |
+| TE 需求 | MPLS-TE/SRv6-TE 与 IS-IS 扩展结合紧密（OSPF 同样支持，视厂商生态） |
+| 多出口场景 | 需要路径选择与策略时，IGP + BGP/路由策略组合，而非单一协议 |
+| 厂商生态 | 三厂商对 OSPF/IS-IS/BGP 支持均成熟；现网存量决定实际约束 |
+
+> RIP/RIPv2：仅作为存量网络"识别与迁移"条目存在（跳数上限 15、收敛慢、无区域概念），新建设计不推荐。
+
+## 八、IPv6 路由对等
+
+> 本章各 IPv4 路由主题的 IPv6 对等内容并列补写，命令版本基线：华为 VRP V5/V8、H3C Comware V5/V7、思科 IOS/IOS-XE。
+
+### 1. IPv6 静态路由与默认路由
+
+【厂商规范】
+
+华为 VRP V5/V8：
+```
+ipv6 route-static 2001:db8:2:: 64 2001:db8:1::2
+ipv6 route-static :: 0 2001:db8:1::2
+```
+
+H3C Comware V5/V7：
+```
+ipv6 route-static 2001:db8:2:: 64 2001:db8:1::2
+ipv6 route-static :: 0 2001:db8:1::2
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 route 2001:db8:2::/64 2001:db8:1::2
+ipv6 route ::/0 2001:db8:1::2
+```
+
+- 下一跳可写全局地址或 LLA；写 LLA 时需同时指定出接口（如 `ipv6 route 2001:db8:2::/64 GigabitEthernet0/1 fe80::2`）。【厂商规范】
+- 浮动静态路由与 IPv4 同理：华为/H3C 用 preference，思科用 AD（末位数字），值越小越优先。
+
+### 2. OSPFv3（与 OSPFv2 差异）
+
+【国际标准】RFC 5340
+
+| 差异点 | OSPFv2 | OSPFv3 |
+|--------|--------|--------|
+| 网段宣告 | network 命令匹配接口 | 接口下直接使能，无 network 宣告 |
+| 源地址 | 接口 IPv4 地址 | 接口 LLA，router-id 仍需手工指定（32 位） |
+| 多实例 | 不支持 | 同一链路支持多实例（Instance ID 区分） |
+| LSA | Router(1)/Network(2)/Summary(3/4)/External(5)/NSSA(7) | 新增 Link(8)、Intra-Area-Prefix(9)；Router/Network 只传拓扑不传地址 |
+| 认证 | 协议内嵌 | 协议内不嵌，依赖 IPsec 或上层（RFC 4552） |
+
+- 排障要点：router-id 未手工指定时邻居无法形成；同一链路的 Instance ID 必须一致。
+
+三厂商 OSPFv3 配置：
+
+华为 VRP V5/V8：
+```
+ospfv3 1
+ router-id 1.1.1.1
+interface GigabitEthernet 0/0/1
+ ipv6 enable
+ ospfv3 1 area 0
+```
+
+H3C Comware V5/V7：
+```
+ospfv3 1
+ router-id 1.1.1.1
+interface GigabitEthernet 1/0/1
+ ospfv3 1 area 0
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 unicast-routing
+ipv6 router ospf 1
+ router-id 1.1.1.1
+interface GigabitEthernet0/1
+ ipv6 ospf 1 area 0
+```
+
+### 3. RIPng
+
+【国际标准】RFC 2080
+
+- 特性：UDP 521 端口，组播 FF02::9，基于接口使能，跳数上限仍为 15；协议内不嵌认证（依赖 IPsec）。
+- 与 RIPv2 对应：仍为距离矢量协议，仅用于小型/存量场景。
+
+三厂商 RIPng 配置：
+
+华为 VRP V5/V8：
+```
+ripng 1
+interface GigabitEthernet 0/0/1
+ ipv6 enable
+ ripng 1 enable
+```
+
+H3C Comware V5/V7：
+```
+ripng 1
+interface GigabitEthernet 1/0/1
+ ripng 1 enable
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 unicast-routing
+ipv6 router rip R1
+interface GigabitEthernet0/1
+ ipv6 rip R1 enable
+```
+
+### 4. IS-IS 单拓扑与多拓扑
+
+【国际标准】RFC 5308、RFC 5120
+
+- **单拓扑（single-topology）**：IPv4 与 IPv6 共用同一套 SPF 拓扑，要求双栈链路状态一致（一条链路要么同时通要么同时断）。
+- **多拓扑（multi-topology）**：IPv4 与 IPv6 各自独立计算拓扑，允许链路只运行单一协议族，规划更灵活。
+
+| 维度 | 单拓扑 | 多拓扑 |
+|------|--------|--------|
+| SPF 计算 | IPv4/IPv6 共用一套 | 各协议族独立 |
+| 链路要求 | 双栈拓扑必须一致 | 允许不一致 |
+| 适用 | 双栈对称部署 | 部分链路仅 IPv6 的场景 |
+
+三厂商 IPv6 IS-IS 使能（接口级）：
+
+华为 VRP V5/V8：
+```
+interface GigabitEthernet 0/0/1
+ isis ipv6 enable
+```
+（默认单拓扑；多拓扑在 IS-IS 视图以 `ipv6 topology standard` 类命令使能，以版本手册为准）
+
+H3C Comware V5/V7：
+```
+interface GigabitEthernet 1/0/1
+ isis ipv6 enable
+```
+（多拓扑在 IS-IS 视图使能，以版本手册为准）
+
+思科 IOS/IOS-XE：
+```
+router isis
+ address-family ipv6 unicast
+  multi-topology
+interface GigabitEthernet0/1
+ ipv6 router isis
+```
+（不配置 multi-topology 时为单拓扑）
+
+### 5. MP-BGP（IPv6 地址族 / LLA 下一跳 / 6PE / 6VPE）
+
+【国际标准】RFC 2545、RFC 4659
+
+- IPv6 路由经 MP-BGP 的 IPv6 地址族传递；EBGP 邻居可直用全局地址，iBGP 常用 LLA 建邻。
+- **链路本地下一跳（RFC 2545）**：BGP 的 IPv6 下一跳字段可同时携带全局地址与 LLA；用 LLA 建邻时必须同时通告全局下一跳，否则下一跳不可达。
+
+三厂商 MP-BGP IPv6 配置：
+
+华为 VRP V5/V8：
+```
+bgp 65001
+ router-id 1.1.1.1
+ peer 2001:db8::2 as-number 65002
+ ipv6-family unicast
+  peer 2001:db8::2 enable
+  network 2001:db8:1:: 64
+```
+
+H3C Comware V5/V7：
+```
+bgp 65001
+ router-id 1.1.1.1
+ peer 2001:db8::2 as-number 65002
+ address-family ipv6 unicast
+  peer 2001:db8::2 enable
+  network 2001:db8:1:: 64
+```
+
+思科 IOS/IOS-XE：
+```
+router bgp 65001
+ bgp router-id 1.1.1.1
+ neighbor 2001:db8::2 remote-as 65002
+ address-family ipv6
+  neighbor 2001:db8::2 activate
+  network 2001:db8:1::/64
+```
+
+- **6PE**：IPv4 MPLS 核心承载 IPv6 单播，PE 间通过 MP-BGP IPv6 地址族分发 IPv6 标签，单自治域内提供 IPv6 服务。
+- **6VPE**：6PE 的 VPN 化，每个 VPN 实例承载独立 IPv6 路由，多租户隔离。
+
+### 6. IPv6 前缀列表与 route-policy 语法
+
+【厂商规范】
+
+华为 VRP V5/V8：
+```
+ip ipv6-prefix P6_10 index 10 permit 2001:db8:10:: 48
+route-policy RP6 deny node 10
+ if-match ipv6 address prefix-list P6_10
+route-policy RP6 permit node 20
+```
+
+H3C Comware V5/V7：
+```
+ip ipv6-prefix P6_10 index 10 permit 2001:db8:10:: 48
+route-policy RP6 deny node 10
+ if-match ipv6 address prefix-list P6_10
+route-policy RP6 permit node 20
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 prefix-list P6_10 seq 5 permit 2001:db8:10::/48
+route-map RP6 deny 10
+ match ipv6 address prefix-list P6_10
+route-map RP6 permit 20
+```
+
+- 语法要点：华为/H3C 的 IPv6 前缀列表用 `ip ipv6-prefix 名称 index 序号 permit 地址 前缀长度 [greater-equal 值] [less-equal 值]`；思科用 `ipv6 prefix-list 名称 seq 序号 permit 地址/前缀长度 [ge 值] [le 值]`。

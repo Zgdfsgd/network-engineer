@@ -1,0 +1,45 @@
+# network-engineer skill 双许可证
+
+本仓库采用双许可证，按文件类型分别适用：
+
+| 范围 | 许可证 |
+|------|--------|
+| 代码文件（scripts/ 目录下的脚本等） | MIT License |
+| 文档内容（SKILL.md、references/、README*.md、CHANGELOG.md、ERRATA.md 等） | CC BY-SA 4.0 |
+
+---
+
+## MIT License（适用于代码文件）
+
+Copyright (c) 2026 network-engineer contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Creative Commons Attribution-ShareAlike 4.0 International（适用于文档内容）
+
+本仓库的文档内容（SKILL.md、references/ 等）采用
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode) 许可：
+
+- **署名（BY）**：使用、转载、改编时须以合理方式标注出处；
+- **相同方式共享（SA）**：改编作品必须以相同许可证发布。
+
+完整法律文本以 Creative Commons 官网发布的
+[CC BY-SA 4.0 Legal Code](https://creativecommons.org/licenses/by-sa/4.0/legalcode) 为准。

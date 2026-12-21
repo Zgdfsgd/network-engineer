@@ -1,5 +1,7 @@
 # 交换技术全解
 
+> 【何时加载】由 SKILL.md 条件加载指令指示读取。触发场景：VLAN/Trunk/STP/LACP/端口安全等交换类配置，以及二层环路、TCN 泛洪、聚合不匹配等二层排障。
+
 ## 一、VLAN原理与配置
 
 参考来源：IEEE 802.1Q标准、华为/H3C/思科官方配置手册
@@ -120,6 +122,9 @@ stp priority 0
 # 配置边缘端口
 interface GigabitEthernet 0/0/1
  stp edged-port enable
+
+# 边缘端口必须配套 BPDU 保护（全局使能，对所有边缘端口生效）
+stp bpdu-protection
 ```
 
 ### 思科STP配置
@@ -134,12 +139,14 @@ spanning-tree vlan 10 root primary
 # 配置边缘端口
 interface FastEthernet0/1
  spanning-tree portfast
+ spanning-tree bpduguard enable
 ```
 
 ### 实战提示
 
 - 二层环路是企业内网高频故障，优先检查STP状态
-- 边缘端口必须配置，否则终端接入会触发TCN BPDU风暴
+- 接入口启用边缘端口（edged-port/portfast）：避免终端上下线引起的链路翻动触发 TCN 泛洪与 MAC 表频繁刷新
+- 边缘端口必须同时配置 BPDU 保护（stp bpdu-protection / bpduguard）：否则边缘端口一旦收到 BPDU 会退化为普通 STP 端口，本身成为环路入口
 - 使用`display stp brief`(华为)或`show spanning-tree summary`(思科)快速查看STP状态
 
 ## 三、LACP端口聚合
@@ -232,4 +239,168 @@ interface FastEthernet0/1
  storm-control broadcast level 5.00
  storm-control multicast level 5.00
  storm-control action shutdown
+
+## 六、IPv6 二层与首跳安全
+
+> 首跳安全：针对 IPv6 邻居发现（ND）与地址配置环节的攻击（伪造 RA、伪造 DHCPv6 服务器、伪造邻居）在接入层就近阻断。IPv4 对应机制是 ARP 与 DHCP 的防护；IPv6 因 ND 无认证、自动配置依赖 RA 而更需首跳防护。命令版本基线：华为 VRP V5/V8、H3C Comware V5/V7、思科 IOS/IOS-XE。【实战经验】
+
+### 1. MLD Snooping
+
+【国际标准】RFC 3810
+
+- MLD 是 IPv6 的组播成员管理协议（对应 IPv4 的 IGMP）。MLD Snooping 让交换机侦听 MLD 报文，按需把组播流量只转发到有成员的端口，避免组播泛洪。
+- 适用：园区二层组播（视频、镜像部署等）。
+
+三厂商配置（全局）：
+
+华为 VRP V5/V8：
+```
+mld-snooping enable
+```
+
+H3C Comware V5/V7：
+```
+mld-snooping enable
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 mld snooping
+```
+
+### 2. RA Guard（防伪造 RA）
+
+- 攻击者伪造 RA 可下发假前缀/假网关，使终端配置错误或流量被牵引。RA Guard 只在指定端口（主机口）允许合法 RA、丢弃非法 RA。
+- 主机口只应出现 RS/NS/NA，不应出现 RA；路由器口才允许 RA。
+
+思科 IOS/IOS-XE（策略 + 端口挂接）：
+```
+ipv6 nd raguard policy HOST_ONLY
+ device-role host
+interface GigabitEthernet0/1
+ ipv6 nd raguard attach-policy HOST_ONLY
+```
+
+华为 VRP V5/V8、H3C Comware V5/V7：通过 ND Snooping 实现等价防护（见下），端口侧抑制非法 ND/RA 报文；具体端口角色以对应版本手册为准。【厂商规范】
+
+### 3. DHCPv6 Guard（防伪造 DHCPv6 服务器）
+
+- 攻击者在接入侧起伪造 DHCPv6 服务器下发恶意地址/DNS。DHCPv6 Guard 只放行信任口上的服务器应答。
+
+思科 IOS/IOS-XE：
+```
+ipv6 dhcp guard policy TRUSTED
+ match server access-list DHCPV6_SERVERS
+interface GigabitEthernet0/1
+ ipv6 dhcp guard attach-policy TRUSTED
+```
+
+华为 VRP V5/V8、H3C Comware V5/V7：以 DHCPv6 Snooping 的 trust 端口机制实现等价防护（仅信任口可收服务器报文，见下）。【厂商规范】
+
+### 4. DHCPv6 Snooping
+
+【厂商规范】
+
+- 在二层建立"端口—客户端"绑定表，只允许信任口收 DHCPv6 服务器报文，非信任口丢弃服务器类报文，并形成绑定表供 SAVI/ND 检测引用。
+
+华为 VRP V5/V8：
+```
+dhcpv6 snooping enable
+interface GigabitEthernet 0/0/24
+ dhcpv6 snooping trust
+```
+
+H3C Comware V5/V7：
+```
+ipv6 dhcp snooping enable
+interface GigabitEthernet 1/0/24
+ ipv6 dhcp snooping trust
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 dhcp snooping
+interface GigabitEthernet0/24
+ ipv6 dhcp snooping trust
+```
+
+> 版本提示：DHCPv6 Snooping 在华为 VRP V5 支持有限，完整功能建议 V8；H3C Comware 建议 V7。具体以设备手册为准。【厂商规范】
+
+### 5. ND SAVI（源地址合法性校验）
+
+- SAVI 依据 DHCPv6 Snooping / ND Snooping 建立的绑定表，对入向报文的源地址做合法性校验，丢弃源地址与绑定不一致的报文，防源地址欺骗。【国际标准】RFC 7039
+- 与 IPv4 的 IP Source Guard 对应。
+
+华为 VRP V5/V8（VLAN 视图）：
+```
+vlan 10
+ savi enable
+```
+
+H3C Comware V5/V7（VLAN 视图）：
+```
+vlan 10
+ ipv6 savi enable
+```
+
+思科 IOS/IOS-XE（依赖绑定表）：
+```
+interface GigabitEthernet0/1
+ ipv6 source guard
+```
+
+> 提示：SAVI 生效前提是已开启 DHCPv6 Snooping 或 ND Snooping 以生成绑定表；各厂商参数与视图以手册为准。【实战经验】
+
+### 6. ND Snooping 与 ND 表项/老化
+
+【国际标准】RFC 4861
+
+- **ND Snooping**：交换机侦听 NS/NA/RA，建立"地址—MAC—端口"绑定并抑制非法 ND 报文，是 RA Guard/SAVI 的基础数据源。
+- **ND 表项状态机**（邻居缓存条目）：INCOMPLETE（请求中）→ REACHABLE（可达）→ STALE（超时未确认）→ DELAY（等待重传）→ PROBE（主动探测）；超时未响应则删除。
+
+华为 VRP V5/V8：
+```
+vlan 10
+ nd snooping enable
+display ipv6 neighbors
+```
+
+H3C Comware V5/V7：
+```
+vlan 10
+ ipv6 nd snooping enable
+display ipv6 neighbors
+```
+
+思科 IOS/IOS-XE：
+```
+show ipv6 neighbors
+```
+
+### 7. IPv6 管理面配置要点
+
+- 管理地址：建议使用独立 GUA 或 LLA 作带内/带外管理地址，与业务地址分离，避免业务链路故障影响管理。【实战经验】
+- 管理接入：管理 VLAN 与业务 VLAN 分离；SSH 优先于 Telnet；用 ACL 限制可管理的源地址。
+- 管理服务：SNMP 用 v3、日志走 syslog、时间用 NTP，均约束在管理面，不在用户侧接口开放管理服务。
+- 首跳联动：管理端口不开启 SLAAC/RA 服务，避免被自动配置干扰；对管理 VLAN 关闭 RA 下发或按需抑制。
+
+三厂商关闭接口 RA 下发：
+
+华为 VRP V5/V8：
+```
+interface GigabitEthernet 0/0/1
+ ipv6 nd ra halt
+```
+
+H3C Comware V5/V7：
+```
+interface GigabitEthernet 1/0/1
+ ipv6 nd ra halt
+```
+
+思科 IOS/IOS-XE：
+```
+interface GigabitEthernet0/1
+ ipv6 nd ra suppress
+```
 ```
