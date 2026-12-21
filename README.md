@@ -2,6 +2,10 @@
 
 企业网络规划设计与路由交换技术方向的 Agent Skill，覆盖 IPv4/IPv6 双栈体系。遵循 [Agent Skills 开放规范](https://agentskills.io/)，可在支持该规范的主流智能体平台使用。
 
+## 版本
+
+- **当前版本**：v2.0.0（`main` 分支），包含 12 章知识库、46 例排障案例、52 题测试集与工具脚本
+
 ## 能力范围
 
 - **路由交换**：VLAN/STP/链路聚合/OSPF/IS-IS/BGP/SRv6；华为 VRP、H3C Comware、思科 IOS 三厂商命令对照（含版本标注）

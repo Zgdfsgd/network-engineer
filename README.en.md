@@ -2,6 +2,10 @@
 
 An Agent Skill for enterprise network planning & design and routing & switching technologies, covering IPv4/IPv6 dual-stack. Follows the open [Agent Skills specification](https://agentskills.io/) and works on mainstream agent platforms that support it.
 
+## Version
+
+- **Current version**: v2.0.0 (`main` branch), with a 12-chapter knowledge base, 46 troubleshooting cases, a 52-question test set and utility scripts
+
 ## Capabilities
 
 - **Routing & Switching**: VLAN/STP/Link Aggregation/OSPF/IS-IS/BGP/SRv6; command reference across Huawei VRP, H3C Comware, and Cisco IOS (with version annotations)
