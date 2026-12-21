@@ -1,54 +1,62 @@
-# 🚗 网工老司机 — 网络工程师全流程智能辅助
+# 网工老司机（network-engineer）
 
-> 老司机带路，网工不迷路！
+企业网络规划设计与路由交换技术方向的 Agent Skill，覆盖 IPv4/IPv6 双栈体系。遵循 [Agent Skills 开放规范](https://agentskills.io/)，可在支持该规范的主流智能体平台使用。
 
-覆盖 OSI/TCP-IP、路由交换、网络安全、自动化运维，适配 HCIE/H3CIE/软考网规三大认证的 TRAE SOLO Skill。
+## 能力范围
 
-## 🔑 九大核心模式
+- **路由交换**：VLAN/STP/链路聚合/OSPF/IS-IS/BGP/SRv6；华为 VRP、H3C Comware、思科 IOS 三厂商命令对照（含版本标注）
+- **网络架构**：园区网三层架构、Spine-Leaf、堆叠/M-LAG、VXLAN/EVPN 基础、地址与容量规划、割接 runbook
+- **安全合规**：ACL/防火墙/NAT/VPN/AAA、等保与密码应用（密评口径）、合规检查点
+- **故障排查**：分层排障方法论 + 案例集（命令输出带产生环境标注、判读依据、时间线）
+- **Linux 网络运维**：bonding/MTU/tcpdump 等主机网络场景 + 信创环境注记
+- **NetDevOps**：NETCONF/Netmiko/Ansible/Nornir 与配置审计脚本
+- **考证辅导**：HCIE-Datacom、H3CIE-RS+、软考网规、软考系统规划与管理师（均以官方当期大纲为准）
 
-| 模式 | 核心能力 | 创新点 |
-|------|---------|--------|
-| 🌐 模式一：网络基础理论 | OSI七层/TCP-IP四层/IP寻址/子网划分/IPv6 | 专业术语通俗化解读 |
-| 🔀 模式二：交换技术配置 | VLAN/Trunk/STP/LACP/端口安全 | 华为/H3C/思科三厂商命令对照 |
-| 🛤️ 模式三：路由技术配置 | 静态/RIP/OSPF/BGP/IS-IS/路由策略 | 协议选型决策树+配置模板 |
-| 🏗️ 模式四：网络架构设计 | 三层架构/冗余设计/设备选型/IP规划 | 需求→方案自动生成+Mermaid拓扑 |
-| 🔒 模式五：网络安全合规 | ACL/防火墙/NAT/VPN/等保2.0/国密/法规 | 合规检查点自动触发 |
-| 🔍 模式六：故障诊断排查 | 五层分层排查/15个高频案例/闭环流程 | HCIE新考纲故障排查模块适配 |
-| 🖥️ 模式七：服务器与系统 | Windows/Linux/DHCP/DNS/Web/安全加固 | 运维场景实战导向 |
-| 🤖 模式八：自动化与新技术 | Python/Netmiko/Ansible/SDN/AIOps/SRv6/零信任/信创 | 2026前沿趋势全覆盖 |
-| 📜 模式九：认证备考辅导 | HCIE/H3CIE/软考网规/论文模板/实验技巧 | 2026新版教材+新考纲适配 |
-
-## 📁 项目结构
+## 文件结构
 
 ```
 network-engineer/
-├── SKILL.md                              # 技能主文件（9大模式+角色设定+约束规则）
-└── references/                           # 专业知识库（10个文件）
-    ├── 01-network-fundamentals.md        # OSI/TCP-IP/IP寻址/子网划分/IPv6
-    ├── 02-switching-technology.md        # VLAN/STP/LACP/端口安全/广播风暴
-    ├── 03-routing-technology.md          # 静态/RIP/OSPF/BGP/IS-IS/路由策略
-    ├── 04-network-architecture.md        # 三层架构/Spine-Leaf/VRRP/设备选型
-    ├── 05-server-configuration.md        # Windows/Linux/DHCP/DNS/Web/安全加固
-    ├── 06-security-compliance.md         # ACL/防火墙/NAT/VPN/等保2.0/国密/法规
-    ├── 07-troubleshooting-cases.md       # 15个高频故障排查完整案例
-    ├── 08-automation-newtech.md          # Python/Ansible/SDN/AIOps/SRv6/零信任/信创
-    ├── 09-certification-guide.md         # HCIE/H3CIE/软考网规/论文模板/备考策略
-    └── 10-command-reference.md           # 华为/H3C/思科三厂商命令速查对照
+├── SKILL.md                        # 技能主文件（角色/红线/意图路由/条件加载/输出契约）
+├── LICENSE                         # 代码 MIT / 文档 CC BY-SA 4.0
+├── CHANGELOG.md                    # 变更记录
+├── ERRATA.md                       # 勘误记录（已修复与待核验项）
+├── README.md / README.en.md        # 使用说明（中文/英文）
+├── references/                     # 专业知识库（12 章）
+├── scripts/                        # 工具脚本（subnet_calc / vendor_cmd_map / config_audit）+ 打包脚本
+└── tests/                          # 黄金测试集（52 题）
 ```
 
-## 📦 安装
+## 安装
 
-下载 `.skill` 文件，在 TRAE SOLO 中导入即可使用。
+本 skill 不绑定任何单一平台。通用做法：将本目录（或 `.skill` 压缩包解压后的目录）放入目标平台的技能目录，具体路径以各平台当期文档为准。
 
-## 🌟 创新亮点
+| 平台 | 方式 |
+|------|------|
+| Claude Code | 将目录放入 `~/.claude/skills/`（或项目内 `.claude/skills/`） |
+| Cursor | 将目录放入项目的 `.cursor/skills/` |
+| Trae | 通过平台技能入口导入源码目录或 `.skill` 包 |
+| 其他兼容平台（Codex / Gemini CLI / 通义灵码 / CodeBuddy 等） | 按平台文档导入源码目录；`allowed-tools` 等可选字段"识别即生效、不识别即忽略" |
 
-- **三厂商命令对照**：华为 VRP / H3C Comware / 思科 IOS 一键互转
-- **15个高频故障案例**：HCIE 2026 新考纲故障排查模块直接对标
-- **合规检查点自动触发**：等保2.0 / 国密 / 法规，政企项目刚需
-- **2026新版教材首发适配**：QUIC / 国密 / AI运维 / 零信任等新增内容
-- **AIOps/自智网络前沿**：65%企业已部署AIOps，趋势性强
-- **软考论文辅导**：通过率仅10-15%，辅导需求旺盛
+## 使用示例
 
-## ⚠️ 免责声明
+- "华为或 H3C 交换机配 OSPF，划分 3 个区域，给出配置和验证命令"
+- "BGP 邻居卡在 Active 状态，怎么排查？"
+- "设计一个 200 人办公园区的 VLAN 与 IP 地址规划"
+- "等保测评整改网络设备，给我一份检查清单"
+- "2001:db8::/48 划 /64 给 12 个 VLAN，怎么分？"
 
-本 Skill 仅供学习交流使用，所有安全相关内容限定在防御/合规/等保范畴。生产环境操作请务必做好配置备份和回滚预案，先在模拟器测试后再上线部署。
+## 安全红线与合规声明
+
+- 所有安全相关内容限定在**防御/合规/等保**范畴，不提供任何攻击、入侵、破解类指导；
+- 涉及授权测试的场景遵循"授权门径"：只提供防御与自查清单，授权不充分时拒绝给出验证性攻击步骤；
+- 生产环境操作必须先在模拟器测试，做好配置备份与回滚预案，优先灰度下发；
+- 命令与参数以设备实际版本为准，不确定时明确说明，不编造。
+
+## 许可证
+
+代码（scripts/ 等）：MIT License；文档（SKILL.md、references/ 等）：CC BY-SA 4.0。详见 [LICENSE](LICENSE)。
+
+## 勘误与变更
+
+- 已知问题与修复记录：[ERRATA.md](ERRATA.md)
+- 版本变更：[CHANGELOG.md](CHANGELOG.md)

@@ -1,5 +1,7 @@
-node_modules/
-截图/
+# v2 skill 仓库忽略项
 *.skill
-create_post.py
-网工老司机-参赛帖.docx
+__pycache__/
+*.pyc
+node_modules/
+# 内部迭代方案文档（不公开进仓库）
+network-engineer-v2-iteration-plan-revised.md

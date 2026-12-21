@@ -1,8 +1,10 @@
 # 网络基础理论体系
 
+> 【何时加载】由 SKILL.md 条件加载指令指示读取。触发场景：理论原理类问题（"是什么/原理/区别"）、IP 寻址与子网划分等数值计算的上下文、分层定位讲解。
+
 ## 一、OSI七层模型
 
-参考来源：ISO 7498-1标准、IEEE 802系列标准、谢希仁《计算机网络》
+参考来源：ISO 7498-1标准、IEEE 802系列标准、经典网络教材
 
 ### 各层功能与核心要素
 
@@ -105,6 +107,164 @@
 - **双栈**：同时运行IPv4和IPv6
 - **隧道**：6to4/ISATAP/DS-Lite
 - **转换**：NAT64/DNS64
+
+## 四·补、IPv6 对等基础
+
+> 本节与"四、IPv6基础"并列，补全 IPv6 寻址与自动配置、邻居发现、过渡技术的对等内容；命令版本基线：华为 VRP V5/V8、H3C Comware V5/V7、思科 IOS/IOS-XE。
+
+### 1. 地址体系（三类单播 + 组播/任播）
+
+【国际标准】RFC 4291、RFC 4193
+
+| 类型 | 前缀 | 区间 | 用途 |
+|------|------|------|------|
+| 全局单播地址 GUA | 2000::/3 | 2000:: ～ 3fff:ffff:… | 公网可路由，对应 IPv4 公网地址 |
+| 唯一本地地址 ULA | fc00::/7 | fc00:: ～ fdff:… | 站点内部私用，对应 IPv4 私网 |
+| 链路本地地址 LLA | fe80::/10 | fe80:: ～ febf:… | 仅本链路有效，ND 与路由协议源地址常用 |
+
+- LLA 在接口启用 IPv6 后自动存在，不参与跨网段路由；路由协议邻接常用 LLA 作为源地址。
+- ULA 不可进公网路由表；只有 GUA 可全局路由。
+- 组播地址前缀 FF00::/8；任播地址复用单播地址空间（不单独划分前缀）。
+
+### 2. /64 子网原则与 /127 点对点
+
+【国际标准】RFC 4291、RFC 6164
+
+- **/64 原则**：常规接口与子网统一使用 /64。SLAAC、EUI-64 均以 /64 为工作前提，其它前缀长度会破坏自动配置。
+- **/127 点对点**：RFC 6164 规定点对点链路可用 /127，避免地址浪费与"乒乓邻居"类资源耗尽；/127 仅用于手工配置的点对点接口，不用于 SLAAC。
+
+### 3. EUI-64 与隐私扩展地址
+
+【国际标准】RFC 4291、RFC 8981
+
+- **EUI-64**：取接口 48 位 MAC，中间插入 FFFE 扩展为 64 位接口标识，再将第 7 位（U/L 位）取反，与 /64 前缀拼接成完整地址。
+- **隐私扩展地址**：为规避 MAC 固定带来的可追踪性，终端生成临时接口标识并周期性轮换；出站流量默认使用临时地址。
+- 实务取向：服务器与网络设备使用稳定地址（EUI-64 或手工配置），终端多默认启用隐私扩展。【实战经验】
+
+三厂商生成 EUI-64 地址：
+
+华为 VRP V5/V8：
+```
+ipv6
+interface GigabitEthernet 0/0/1
+ ipv6 enable
+ ipv6 address 2001:db8:1::/64 eui-64
+```
+
+H3C Comware V5/V7：
+```
+ipv6
+interface GigabitEthernet 1/0/1
+ ipv6 address 2001:db8:1::/64 eui-64
+```
+
+思科 IOS/IOS-XE：
+```
+ipv6 unicast-routing
+interface GigabitEthernet0/1
+ ipv6 enable
+ ipv6 address 2001:db8:1::/64 eui-64
+```
+
+### 4. ICMPv6（地位远高于 ICMPv4）
+
+【国际标准】RFC 4443、RFC 4861
+
+- ICMPv6 承载 ND、DAD、PMTUD、组播成员管理，属于 IPv6 控制面必需品，不能像 ICMPv4 那样随手过滤。
+- 与 ICMPv4 差异：ICMPv4 被限制后基本转发仍可继续；ICMPv6 被过滤会直接导致邻居发现失败、地址不可达、PMTUD 失效。
+- 防火墙/ACL 至少放行的类型：128（Echo Request）、129（Echo Reply）、133（RS）、134（RA）、135（NS）、136（NA）、137（Redirect）、2（Packet Too Big）。【实战经验】
+
+### 5. ND 邻居发现协议（RS/RA/NS/NA/Redirect 语义）
+
+【国际标准】RFC 4861
+
+| 报文 | 类型 | 语义 |
+|------|------|------|
+| RS | 133 | 主机请求路由器立即发送 RA |
+| RA | 134 | 路由器周期通告前缀/MTU/标志位，主机据此配置 |
+| NS | 135 | 请求某地址的链路层地址（对应 ARP 请求） |
+| NA | 136 | 应答 NS（对应 ARP 应答），也用于 DAD 与链路层地址变化通告 |
+| Redirect | 137 | 提示主机存在更优下一跳（对应 ICMPv4 重定向） |
+
+- ND 取代 ARP：基于组播（solicited-node multicast）而非广播，缩小影响面。
+- 路由器通过 RA 下发前缀与参数；主机通过 RS 触发立即 RA，避免长时间等待周期。
+
+### 6. DAD 重复地址检测
+
+【国际标准】RFC 4862
+
+- 设备启用某地址前，先以"未指定源地址"发送 NS，若收到对应 NA 则判定地址已被占用，停止使用该地址。
+- 自动配置场景关键防冲突机制；DAD 期间地址处于 tentative 状态，冲突时接口不会启用该地址。
+
+### 7. SLAAC（M/O 标志位语义）
+
+【国际标准】RFC 4862
+
+- 主机从 RA 的前缀信息自行生成地址，并从 RA 学习默认网关、MTU、前缀生命周期。
+- RA 中两个标志位决定主机后续行为：
+
+| 标志 | 含义 | 置 1 后主机行为 |
+|------|------|----------------|
+| M（Managed） | 地址配置标志 | 地址必须经 DHCPv6 获取（stateful） |
+| O（Other） | 其他配置标志 | 地址以外的信息（DNS 等）经 DHCPv6 获取（stateless） |
+
+- 组合：M=0/O=0 纯 SLAAC；M=0/O=1 SLAAC 地址 + DHCPv6 取 DNS（stateless DHCPv6）；M=1 为 stateful（地址与其他均由 DHCPv6）。
+
+三厂商设置 M/O 标志位：
+
+华为 VRP V5/V8：
+```
+interface GigabitEthernet 0/0/1
+ ipv6 nd autoconfig managed-address-flag
+ ipv6 nd autoconfig other-flag
+```
+
+H3C Comware V5/V7：
+```
+interface GigabitEthernet 1/0/1
+ ipv6 nd autoconfig managed-address-flag
+ ipv6 nd autoconfig other-flag
+```
+
+思科 IOS/IOS-XE：
+```
+interface GigabitEthernet0/1
+ ipv6 nd managed-config-flag
+ ipv6 nd other-config-flag
+```
+
+### 8. DHCPv6（stateless / stateful 对照）
+
+【国际标准】RFC 8415
+
+| 模式 | 地址来源 | 其他参数来源 | 触发标志 |
+|------|---------|-------------|---------|
+| stateless（无状态） | SLAAC | DHCPv6（DNS/域名等） | M=0/O=1 |
+| stateful（有状态） | DHCPv6 | DHCPv6 | M=1 |
+
+- 与 DHCPv4 差异：使用组播（FF02::1:2），客户端标识用 DUID 而非 MAC，默认不提供默认网关（网关由 RA 下发）。
+
+### 9. MTU 1280 与 PMTUD（源端不分片语义）
+
+【国际标准】RFC 8200
+
+- IPv6 链路最小 MTU 为 1280 字节，任何链路必须支持；更小 MTU 的链路需在下层自行分片重组。
+- IPv6 路由器不做分片，只有源端可分片；路径中出现更小 MTU 时，中间设备丢弃并回送 ICMPv6 Packet Too Big（类型 2），源端据此收敛（PMTUD）。
+- 过滤 ICMPv6 Packet Too Big 会令 PMTUD 失效，表现为大包黑洞、上层会话卡死；防火墙务必放行类型 2。【实战经验】
+
+### 10. 过渡技术一览（各一句适用场景）
+
+【国际标准】RFC 6333、RFC 6146、RFC 6147、RFC 5969、RFC 4798、RFC 4659
+
+| 技术 | 适用场景 |
+|------|---------|
+| 双栈 | 终端与服务同时运行 IPv4 与 IPv6，最直接的过渡方式 |
+| 464XLAT | IPv6-only 接入网承载仅支持 IPv4 的应用（客户端 CLAT + 网络侧 PLAT/NAT64） |
+| NAT64+DNS64 | IPv6-only 客户端访问 IPv4 资源，DNS64 合成 AAAA + NAT64 做地址/协议转换 |
+| DS-Lite | IPv4 流量经 IPv6 隧道送达集中式 CGN（AFTR），缓解 IPv4 地址不足 |
+| 6rd | 在 IPv4-only 网络上无状态快速开通 IPv6，前缀做嵌入映射 |
+| 6PE | IPv4 MPLS 核心承载 IPv6 单播路由（单自治域，MP-BGP 通告） |
+| 6VPE | IPv4 MPLS 核心承载多租户 IPv6 VPN（6PE 的 VPN 化） |
 
 ## 五、常见协议端口号
 
